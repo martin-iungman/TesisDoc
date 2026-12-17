@@ -35,8 +35,9 @@
 # Paneles:
 # (A) efecto corregido de cada TF; (B) terminos GO por direccion; (C) discordancia segun
 # la union de tres correpresores (SETDB1, MGA, HDAC3), con una observacion
-# por promotor (promedio de sus replicas); la etiqueta es el beta del modelo con
-# su IC 95%.
+# por promotor (promedio de sus replicas), violin + boxplot angosto sin outliers
+# (mismo formato que discordancia_referencia_endogena); la etiqueta es el beta
+# del modelo con su IC 95%.
 # Los tres siguen significativos en ambas replicas despues de corregir por
 # cobertura (ver R/65_exploratorio_cobertura_discordancia). La etiqueta es
 # el beta sin corregir porque el violin muestra la discordancia cruda.
@@ -294,7 +295,8 @@ etiquetas_p <- resultados %>%
 
 p_violin <- una_por_promotor %>%
   ggplot(aes(union, dif_signed, fill = union)) +
-  geom_violin(draw_quantiles = 0.5, alpha = 0.7) +
+  geom_violin(alpha = 0.7, color = NA, scale = "width", width = 0.85) +
+  geom_boxplot(width = 0.14, outlier.shape = NA, fill = "white", linewidth = 0.3) +
   geom_hline(yintercept = 0, linetype = "dashed", color = "grey50") +
   geom_text(data = etiquetas_p, aes(x = 1.5, y = 1.22, label = etiqueta), inherit.aes = FALSE, size = 4, lineheight = 0.9) +
   coord_cartesian(ylim = c(-1, 1.4)) +

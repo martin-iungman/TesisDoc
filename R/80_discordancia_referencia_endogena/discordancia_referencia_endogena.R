@@ -2,8 +2,8 @@
 # de figura vigente)
 # Como cambia el efecto de una caracteristica sobre la discordancia con signo
 # segun la referencia endogena: maximo entre muestras de FANTOM5 (max_tpm) o
-# CAGE de HEK293 (hek_tpm). Tres caracteristicas: TATA-box, Alta especificidad
-# tisular y CCAAT.
+# CAGE de HEK293 (hek_tpm). Cuatro caracteristicas: TATA-box, Alta
+# especificidad tisular, TCT y CCAAT.
 #
 # Calculo: el de R/70_exploratorio_discordancia_hek, promovido a
 # R/functions/discordancia_referencia.R (rangos_discordancia() y
@@ -22,7 +22,8 @@
 #
 # Paneles: distribucion de dif_signed (una observacion por promotor, promedio de
 # sus replicas, como el panel C de discordancia_remap_ora) por referencia y
-# presencia de la caracteristica: mediana como linea, IQR como caja. Etiqueta:
+# presencia de la caracteristica: violin + boxplot angosto sin outliers (mismo
+# formato que ese panel C, tata_uso_endogeno y silentes_ltr). Etiqueta:
 # beta del modelo e IC 95% por referencia, mismo formato que ese panel C.
 #
 # Control: la distribucion es marginal y el beta esta ajustado por avg_rank. Para
@@ -44,8 +45,8 @@ slug <- "discordancia_referencia_endogena"
 out_dir <- fig_dir(slug)
 
 min_promotores <- 100
-caracteristicas_fig <- c("TATA-box", "Alta especificidad tisular", "CCAAT")
-archivos_panel <- c("panel_a_tata", "panel_b_alta_especificidad", "panel_c_ccaat")
+caracteristicas_fig <- c("TATA-box", "Alta especificidad tisular", "TCT", "CCAAT")
+archivos_panel <- c("panel_a_tata", "panel_b_alta_especificidad", "panel_c_tct", "panel_d_ccaat")
 referencias <- c(max_tpm = "Máximo FANTOM5", hek_tpm = "HEK293")
 colores_ref <- c("Máximo FANTOM5" = "#2980b9", "HEK293" = "#c0392b")
 n_bins_rango <- 10
@@ -180,32 +181,33 @@ etiqueta_coef <- function(car) {
 }
 
 panel_distribucion <- function(car) {
-  d <- resumen %>%
-    filter(caracteristica == car) %>%
-    mutate(
-      referencia = referencias[version],
-      fila = factor(paste0(referencia, " · ", if_else(presente, "con", "sin")), levels = niveles_fila),
-      y = as.numeric(fila)
-    )
+  con_fila <- function(x) {
+    x %>%
+      filter(caracteristica == car) %>%
+      mutate(
+        referencia = referencias[version],
+        fila = factor(paste0(referencia, " · ", if_else(presente, "con", "sin")), levels = niveles_fila),
+        y = as.numeric(fila)
+      )
+  }
+  d <- con_fila(una_por_promotor)
+  n_fila <- con_fila(resumen)
   etq <- etiqueta_coef(car) %>%
     mutate(y = if_else(referencia == "HEK293", 1.5, 3.5))
-  ggplot(d) +
+  ggplot(d, aes(x = dif_signed, y = y, group = fila)) +
     geom_vline(xintercept = 0, linetype = "dashed", color = "grey50") +
-    geom_rect(
-      aes(xmin = q1, xmax = q3, ymin = y - 0.32, ymax = y + 0.32, fill = referencia, alpha = presente),
-      color = NA
-    ) +
-    geom_segment(aes(x = mediana, xend = mediana, y = y - 0.32, yend = y + 0.32, color = referencia), linewidth = 1.1) +
-    geom_text(aes(x = -0.98, y = y, label = paste0("n = ", n)), hjust = 0, size = 3.2, color = "grey30") +
+    geom_violin(aes(fill = referencia, alpha = presente), orientation = "y", color = NA, scale = "width", width = 0.85) +
+    geom_boxplot(orientation = "y", width = 0.14, outlier.shape = NA, fill = "white", linewidth = 0.3) +
+    geom_text(data = n_fila, aes(x = -0.98, y = y + 0.3, label = paste0("n = ", n)), inherit.aes = FALSE, hjust = 0, size = 3.2, color = "grey30") +
     geom_text(
-      data = etq, aes(x = 1.16, y = y, label = etiqueta, color = referencia),
+      data = etq, aes(x = 1.16, y = y, label = etiqueta, color = referencia), inherit.aes = FALSE,
       hjust = 0, size = 3.5, lineheight = 0.9
     ) +
     scale_y_continuous(breaks = seq_along(niveles_fila), labels = niveles_fila, expand = expansion(add = 0.4)) +
     scale_x_continuous(breaks = seq(-1, 1, 0.5), expand = expansion(add = 0.05)) +
     scale_fill_manual(values = colores_ref) +
     scale_color_manual(values = colores_ref) +
-    scale_alpha_manual(values = c("FALSE" = 0.25, "TRUE" = 0.6)) +
+    scale_alpha_manual(values = c("FALSE" = 0.35, "TRUE" = 0.75)) +
     coord_cartesian(xlim = c(-1, 1), clip = "off") +
     labs(x = "Discordancia (reportero - endógeno)", y = NULL, title = car) +
     theme_bw(base_size = 13) +
@@ -246,9 +248,13 @@ paneles <- map(caracteristicas_fig, function(car) {
 })
 walk2(paneles, archivos_panel, ~ save_panel(.x, .y, 9, 3.2))
 
-figura <- wrap_plots(paneles, ncol = 1) +
+# 2x2: las filas son las mismas en los cuatro paneles, asi que la columna
+# derecha no repite las etiquetas del eje y
+sin_eje_y <- theme(axis.text.y = element_blank(), axis.ticks.y = element_blank())
+paneles_fig <- map2(paneles, seq_along(paneles), ~ if (.y %% 2 == 0) .x + sin_eje_y else .x)
+figura <- wrap_plots(paneles_fig, ncol = 2) +
   plot_annotation(tag_levels = "A") &
   theme(plot.tag = element_text(size = 18, face = "bold"))
-save_panel(figura, slug, 9, 10)
+save_panel(figura, slug, 16, 7)
 
 message("Salidas en ", out_dir)
